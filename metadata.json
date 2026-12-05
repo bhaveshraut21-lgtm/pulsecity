@@ -1,0 +1,6 @@
+{
+  "name": "PulseCity AI",
+  "description": "AI-powered civic problem reporting and community intelligence platform. Understand Your City. Improve Your Community.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

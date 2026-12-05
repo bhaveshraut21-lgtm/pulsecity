@@ -1,0 +1,215 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered PulseCity AI user profile and role metadata",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["citizen", "admin"] },
+        "neighborhood": { "type": "string", "maxLength": 80 },
+        "reportsCount": { "type": "number" },
+        "resolvedCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Trusted administrator lookup document",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "CivicReport": {
+      "title": "CivicReport",
+      "description": "Citizen-submitted civic problem report with location, images, and AI civic analysis",
+      "type": "object",
+      "properties": {
+        "reportCode": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Road Damage",
+            "Traffic Problems",
+            "Water Leakage",
+            "Garbage and Waste",
+            "Streetlight Problems",
+            "Drainage Problems",
+            "Public Safety",
+            "Air Pollution",
+            "Water Pollution",
+            "Public Infrastructure",
+            "Other"
+          ]
+        },
+        "severity": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"] },
+        "status": {
+          "type": "string",
+          "enum": ["Submitted", "Under Review", "Assigned", "In Progress", "Resolved", "Rejected"]
+        },
+        "locationName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "neighborhood": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "imageUrls": { "type": "array" },
+        "priorityScore": { "type": "number" },
+        "assignedDepartment": { "type": "string", "maxLength": 80 },
+        "supportCount": { "type": "number" },
+        "supporterIds": { "type": "array" },
+        "aiAnalysis": { "type": "object" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "reportCode",
+        "userId",
+        "reporterName",
+        "title",
+        "description",
+        "category",
+        "severity",
+        "status",
+        "locationName",
+        "neighborhood",
+        "lat",
+        "lng",
+        "priorityScore",
+        "supportCount",
+        "visibility",
+        "isDemo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReportUpdate": {
+      "title": "ReportUpdate",
+      "description": "Audit trail entry for status changes, department assignments, and administrative comments",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "authorRole": { "type": "string", "enum": ["citizen", "admin"] },
+        "previousStatus": { "type": "string", "maxLength": 32 },
+        "newStatus": { "type": "string", "enum": ["Submitted", "Under Review", "Assigned", "In Progress", "Resolved", "Rejected"] },
+        "comment": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "department": { "type": "string", "maxLength": 80 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "authorId", "authorName", "authorRole", "newStatus", "comment", "createdAt"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Municipal department responsible for resolving civic reports",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "leadTitle": { "type": "string", "maxLength": 80 },
+        "slaHours": { "type": "number" },
+        "categories": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slaHours", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User notification for report lifecycle events",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportCode": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "type": { "type": "string", "enum": ["submitted", "reviewed", "assigned", "in_progress", "resolved", "rejected", "support"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "reportId", "reportCode", "title", "message", "type", "read", "createdAt"]
+    },
+    "AIInsightRecord": {
+      "title": "AIInsightRecord",
+      "description": "Generated AI civic insight derived from live report data",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "insightType": { "type": "string", "enum": ["trend", "hotspot", "priority", "impact", "department", "prediction"] },
+        "category": { "type": "string", "maxLength": 64 },
+        "summary": { "type": "string", "minLength": 10, "maxLength": 1000 },
+        "recommendation": { "type": "string", "maxLength": 600 },
+        "affectedNeighborhoods": { "type": "array" },
+        "relatedReportIds": { "type": "array" },
+        "confidence": { "type": "number" },
+        "isPrediction": { "type": "boolean" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "insightType", "summary", "isPrediction", "createdBy", "createdAt"]
+    },
+    "DuplicateMatch": {
+      "title": "DuplicateMatch",
+      "description": "Record linking a citizen submission attempt to an existing report",
+      "type": "object",
+      "properties": {
+        "sourceTitle": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "matchedReportId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "similarityScore": { "type": "number" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sourceTitle", "matchedReportId", "similarityScore", "userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles protected by owner/admin access"
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Administrator role registry"
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/CivicReport" },
+      "description": "Citizen civic problem reports"
+    },
+    "/report_updates/{updateId}": {
+      "schema": { "$ref": "#/entities/ReportUpdate" },
+      "description": "Timeline updates and admin comments for reports"
+    },
+    "/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Municipal service departments"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User notifications for report status updates"
+    },
+    "/ai_insights/{insightId}": {
+      "schema": { "$ref": "#/entities/AIInsightRecord" },
+      "description": "AI-generated civic trend and hotspot insights"
+    },
+    "/duplicate_matches/{matchId}": {
+      "schema": { "$ref": "#/entities/DuplicateMatch" },
+      "description": "Logged duplicate complaint endorsements"
+    }
+  }
+}

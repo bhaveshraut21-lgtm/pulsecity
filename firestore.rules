@@ -1,0 +1,384 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'adarshsarode121@gmail.com'
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'role', 'neighborhood', 'reportsCount', 'resolvedCount', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.role in ['citizen', 'admin']
+        && (!('neighborhood' in data) || (data.neighborhood is string && data.neighborhood.size() <= 80))
+        && (!('reportsCount' in data) || (data.reportsCount is number && data.reportsCount >= 0))
+        && (!('resolvedCount' in data) || (data.resolvedCount is number && data.resolvedCount >= 0))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMember(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('grantedBy' in data) || (data.grantedBy is string && data.grantedBy.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCategory(cat) {
+      return cat in [
+        'Road Damage',
+        'Traffic Problems',
+        'Water Leakage',
+        'Garbage and Waste',
+        'Streetlight Problems',
+        'Drainage Problems',
+        'Public Safety',
+        'Air Pollution',
+        'Water Pollution',
+        'Public Infrastructure',
+        'Other'
+      ];
+    }
+
+    function isValidStatus(status) {
+      return status in ['Submitted', 'Under Review', 'Assigned', 'In Progress', 'Resolved', 'Rejected'];
+    }
+
+    function isValidAiAnalysis(ai) {
+      return ai is map
+        && ai.keys().hasOnly([
+          'detectedCategory',
+          'summary',
+          'severityLevel',
+          'priorityScore',
+          'communityImpact',
+          'recommendedAction',
+          'keywords',
+          'confidenceScore',
+          'imageObservation',
+          'suggestedDepartment',
+          'verifiedByAdmin'
+        ])
+        && (!('detectedCategory' in ai) || (ai.detectedCategory is string && ai.detectedCategory.size() <= 64))
+        && (!('summary' in ai) || (ai.summary is string && ai.summary.size() <= 600))
+        && (!('severityLevel' in ai) || ai.severityLevel in ['Low', 'Medium', 'High', 'Critical'])
+        && (!('priorityScore' in ai) || (ai.priorityScore is number && ai.priorityScore >= 0 && ai.priorityScore <= 100))
+        && (!('communityImpact' in ai) || (ai.communityImpact is string && ai.communityImpact.size() <= 500))
+        && (!('recommendedAction' in ai) || (ai.recommendedAction is string && ai.recommendedAction.size() <= 500))
+        && (!('keywords' in ai) || (ai.keywords is list && ai.keywords.size() <= 10 && (ai.keywords.size() == 0 || ai.keywords[0] is string)))
+        && (!('confidenceScore' in ai) || (ai.confidenceScore is number && ai.confidenceScore >= 0 && ai.confidenceScore <= 100))
+        && (!('imageObservation' in ai) || (ai.imageObservation is string && ai.imageObservation.size() <= 600))
+        && (!('suggestedDepartment' in ai) || (ai.suggestedDepartment is string && ai.suggestedDepartment.size() <= 80))
+        && (!('verifiedByAdmin' in ai) || ai.verifiedByAdmin is bool);
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'reportCode', 'userId', 'reporterName', 'title', 'description',
+          'category', 'severity', 'status', 'locationName', 'neighborhood',
+          'lat', 'lng', 'priorityScore', 'supportCount', 'visibility', 'isDemo',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reportCode', 'userId', 'reporterName', 'title', 'description',
+          'category', 'severity', 'status', 'locationName', 'neighborhood',
+          'lat', 'lng', 'imageUrls', 'priorityScore', 'assignedDepartment',
+          'supportCount', 'supporterIds', 'aiAnalysis', 'visibility', 'isDemo',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.reportCode) && data.reportCode.size() >= 4 && data.reportCode.size() <= 32
+        && isValidId(data.userId)
+        && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 100
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 140
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 2000
+        && isValidCategory(data.category)
+        && data.severity in ['Low', 'Medium', 'High', 'Critical']
+        && isValidStatus(data.status)
+        && data.locationName is string && data.locationName.size() >= 2 && data.locationName.size() <= 160
+        && data.neighborhood is string && data.neighborhood.size() >= 2 && data.neighborhood.size() <= 80
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && (!('imageUrls' in data) || (
+          data.imageUrls is list && data.imageUrls.size() <= 3
+          && (data.imageUrls.size() == 0 || (data.imageUrls[0] is string && data.imageUrls[0].size() <= 250000))
+        ))
+        && data.priorityScore is number && data.priorityScore >= 0 && data.priorityScore <= 100
+        && (!('assignedDepartment' in data) || (data.assignedDepartment is string && data.assignedDepartment.size() <= 80))
+        && data.supportCount is number && data.supportCount >= 1 && data.supportCount <= 100000
+        && (!('supporterIds' in data) || (
+          data.supporterIds is list && data.supporterIds.size() <= 200
+          && (data.supporterIds.size() == 0 || (data.supporterIds[0] is string && data.supporterIds[0].size() <= 128))
+        ))
+        && (!('aiAnalysis' in data) || isValidAiAnalysis(data.aiAnalysis))
+        && data.visibility == 'public'
+        && data.isDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReportUpdate(data) {
+      return data.keys().hasAll(['reportId', 'authorId', 'authorName', 'authorRole', 'newStatus', 'comment', 'createdAt'])
+        && data.keys().hasOnly(['reportId', 'authorId', 'authorName', 'authorRole', 'previousStatus', 'newStatus', 'comment', 'department', 'visibility', 'createdAt'])
+        && isValidId(data.reportId)
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.authorRole in ['citizen', 'admin']
+        && (!('previousStatus' in data) || (data.previousStatus is string && data.previousStatus.size() <= 32))
+        && isValidStatus(data.newStatus)
+        && data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 800
+        && (!('department' in data) || (data.department is string && data.department.size() <= 80))
+        && (!('visibility' in data) || data.visibility == 'public')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDepartment(data) {
+      return data.keys().hasAll(['name', 'slaHours', 'createdAt'])
+        && data.keys().hasOnly(['name', 'leadTitle', 'slaHours', 'categories', 'createdAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && (!('leadTitle' in data) || (data.leadTitle is string && data.leadTitle.size() <= 80))
+        && data.slaHours is number && data.slaHours >= 1 && data.slaHours <= 720
+        && (!('categories' in data) || (data.categories is list && data.categories.size() <= 15 && (data.categories.size() == 0 || data.categories[0] is string)))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'reportId', 'reportCode', 'title', 'message', 'type', 'read', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'reportId', 'reportCode', 'title', 'message', 'type', 'read', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidId(data.reportId)
+        && data.reportCode is string && data.reportCode.size() >= 1 && data.reportCode.size() <= 32
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 400
+        && data.type in ['submitted', 'reviewed', 'assigned', 'in_progress', 'resolved', 'rejected', 'support']
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInsight(data) {
+      return data.keys().hasAll(['title', 'insightType', 'summary', 'isPrediction', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['title', 'insightType', 'category', 'summary', 'recommendation', 'affectedNeighborhoods', 'relatedReportIds', 'confidence', 'isPrediction', 'visibility', 'createdBy', 'createdAt'])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.insightType in ['trend', 'hotspot', 'priority', 'impact', 'department', 'prediction']
+        && (!('category' in data) || (data.category is string && data.category.size() <= 64))
+        && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 1000
+        && (!('recommendation' in data) || (data.recommendation is string && data.recommendation.size() <= 600))
+        && (!('affectedNeighborhoods' in data) || (data.affectedNeighborhoods is list && data.affectedNeighborhoods.size() <= 15 && (data.affectedNeighborhoods.size() == 0 || data.affectedNeighborhoods[0] is string)))
+        && (!('relatedReportIds' in data) || (data.relatedReportIds is list && data.relatedReportIds.size() <= 25 && (data.relatedReportIds.size() == 0 || data.relatedReportIds[0] is string)))
+        && (!('confidence' in data) || (data.confidence is number && data.confidence >= 0 && data.confidence <= 100))
+        && data.isPrediction is bool
+        && (!('visibility' in data) || data.visibility == 'public')
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDuplicateMatch(data) {
+      return data.keys().hasAll(['sourceTitle', 'matchedReportId', 'similarityScore', 'userId', 'createdAt'])
+        && data.keys().hasOnly(['sourceTitle', 'matchedReportId', 'similarityScore', 'userId', 'createdAt'])
+        && data.sourceTitle is string && data.sourceTitle.size() >= 3 && data.sourceTitle.size() <= 140
+        && isValidId(data.matchedReportId)
+        && data.similarityScore is number && data.similarityScore >= 0 && data.similarityScore <= 100
+        && isValidId(data.userId)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Users (PII isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow create: if isEmailVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && (incoming().role == 'citizen' || (incoming().role == 'admin' && isAdmin()))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'neighborhood', 'reportsCount', 'resolvedCount', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Admin registry
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(userId) && isValidAdminMember(incoming()) && incoming().createdAt == request.time;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Civic Reports (public civic transparency for signed-in users; mutations gated)
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().visibility == 'public' || existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().visibility == 'public' || existing().userId == request.auth.uid || isAdmin());
+      allow create: if isEmailVerified()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Submitted'
+        && incoming().isDemo == false
+        && incoming().supportCount == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().userId == existing().userId
+        && incoming().reportCode == existing().reportCode
+        && incoming().isDemo == existing().isDemo
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            !(existing().status in ['Resolved', 'Rejected'])
+            && incoming().status == existing().status
+            && incoming().severity == existing().severity
+            && incoming().assignedDepartment == existing().assignedDepartment
+            && incoming().diff(existing()).affectedKeys().hasOnly(['supportCount', 'supporterIds', 'updatedAt'])
+            && incoming().supportCount == existing().supportCount + 1
+            && !(request.auth.uid in existing().supporterIds)
+            && request.auth.uid in incoming().supporterIds
+          )
+        );
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // Report Updates (timeline history)
+    match /report_updates/{updateId} {
+      allow get: if isValidId(updateId) && isSignedIn() && (existing().visibility == 'public' || existing().authorId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().visibility == 'public' || existing().authorId == request.auth.uid || isAdmin());
+      allow create: if isEmailVerified()
+        && isValidId(updateId)
+        && isValidReportUpdate(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().visibility == 'public'
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/reports/$(incoming().reportId))
+        && (
+          isAdmin() ||
+          (
+            incoming().authorRole == 'citizen'
+            && getAfter(/databases/$(database)/documents/reports/$(incoming().reportId)).data.userId == request.auth.uid
+            && incoming().newStatus == 'Submitted'
+          )
+        );
+      allow update, delete: if isAdmin() && isValidId(updateId);
+    }
+
+    // Municipal Departments
+    match /departments/{departmentId} {
+      allow get: if isValidId(departmentId) && isSignedIn() && (existing().name is string);
+      allow list: if isSignedIn() && (existing().name is string);
+      allow create, update: if isAdmin() && isValidId(departmentId) && isValidDepartment(incoming()) && incoming().createdAt == request.time;
+      allow delete: if isAdmin() && isValidId(departmentId);
+    }
+
+    // Notifications (strictly owner or admin)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isEmailVerified()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().createdAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().userId == request.auth.uid && incoming().type == 'submitted')
+        );
+      allow update: if isEmailVerified()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().userId == existing().userId
+        && incoming().reportId == existing().reportId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+          )
+        );
+      allow delete: if isValidId(notificationId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+    }
+
+    // AI Insights
+    match /ai_insights/{insightId} {
+      allow get: if isValidId(insightId) && isSignedIn() && (existing().visibility == 'public' || existing().createdBy == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().visibility == 'public' || existing().createdBy == request.auth.uid || isAdmin());
+      allow create: if isEmailVerified()
+        && isValidId(insightId)
+        && isValidInsight(incoming())
+        && incoming().visibility == 'public'
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if isAdmin() && isValidId(insightId);
+    }
+
+    // Duplicate Matches
+    match /duplicate_matches/{matchId} {
+      allow get: if isValidId(matchId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isEmailVerified()
+        && isValidId(matchId)
+        && isValidDuplicateMatch(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/reports/$(incoming().matchedReportId));
+      allow update, delete: if isAdmin() && isValidId(matchId);
+    }
+  }
+}
